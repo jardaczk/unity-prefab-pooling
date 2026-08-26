@@ -16,6 +16,18 @@ namespace Demondragon.PrefabPooling.Tests
         private sealed class TestBehaviour : Poolable<TestBehaviour> { }
         private sealed class OtherBehaviour : Poolable<OtherBehaviour> { }
 
+        /// <summary>Records the order in which the creation hook and the spawn callback ran.</summary>
+        private sealed class OrderProbe : Poolable<OrderProbe>
+        {
+            public readonly List<string> Calls = new();
+
+            public override void OnSpawned()
+            {
+                Calls.Add("spawned");
+                base.OnSpawned();
+            }
+        }
+
         [SetUp]
         public void SetUp() => _pool = new PoolManager();
 
@@ -245,6 +257,110 @@ namespace Demondragon.PrefabPooling.Tests
 
             Assert.IsTrue(c == null || c.gameObject == null);
 
+            Object.DestroyImmediate(prefab);
+        }
+
+        // ── Creation hook ────────────────────────────────────────────────────
+
+        [Test]
+        public void CreationHook_IsInvoked_WhenInstanceIsCreated()
+        {
+            var created = new List<GameObject>();
+            var pool = new PoolManager(created.Add);
+            var prefab = MakePrefab<TestBehaviour>();
+
+            var instance = pool.Get<TestBehaviour>(prefab);
+
+            Assert.AreEqual(1, created.Count);
+            Assert.AreSame(instance.gameObject, created[0]);
+
+            pool.Dispose();
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void CreationHook_IsNotInvoked_WhenInstanceIsReused()
+        {
+            var creations = 0;
+            var pool = new PoolManager(_ => creations++);
+            var prefab = MakePrefab<TestBehaviour>();
+
+            var first = pool.Get<TestBehaviour>(prefab);
+            pool.Release(prefab, first);
+            pool.Get<TestBehaviour>(prefab);
+
+            Assert.AreEqual(1, creations, "The hook must run per instance, not per spawn.");
+
+            pool.Dispose();
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void CreationHook_RunsBeforeOnSpawned()
+        {
+            var pool = new PoolManager(go => go.GetComponent<OrderProbe>().Calls.Add("created"));
+            var prefab = MakePrefab<OrderProbe>();
+
+            var instance = pool.Get<OrderProbe>(prefab);
+
+            CollectionAssert.AreEqual(new[] { "created", "spawned" }, instance.Calls);
+
+            pool.Dispose();
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void CreationHook_IsInvokedPerInstance_DuringPrewarm()
+        {
+            var creations = 0;
+            var pool = new PoolManager(_ => creations++);
+            var prefab = MakePrefab<TestBehaviour>();
+
+            pool.Prewarm<TestBehaviour>(prefab, 5);
+
+            Assert.AreEqual(5, creations);
+
+            pool.Dispose();
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void CreationHook_SeesPoolDataUnset_SoSetupRunsFirst()
+        {
+            IPoolManager seenManager = null;
+            var pool = new PoolManager(go => seenManager = go.GetComponent<TestBehaviour>().PoolManager);
+            var prefab = MakePrefab<TestBehaviour>();
+
+            var instance = pool.Get<TestBehaviour>(prefab);
+
+            Assert.IsNull(seenManager, "The hook runs before SetPoolData.");
+            Assert.AreSame(pool, instance.PoolManager);
+
+            pool.Dispose();
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void CreationHook_Exception_PropagatesToCaller()
+        {
+            var pool = new PoolManager(_ => throw new System.InvalidOperationException("setup failed"));
+            var prefab = MakePrefab<TestBehaviour>();
+
+            Assert.Throws<System.InvalidOperationException>(() => pool.Get<TestBehaviour>(prefab));
+
+            pool.Dispose();
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void ParameterlessConstructor_WorksWithoutHook()
+        {
+            var pool = new PoolManager();
+            var prefab = MakePrefab<TestBehaviour>();
+
+            Assert.IsNotNull(pool.Get<TestBehaviour>(prefab));
+
+            pool.Dispose();
             Object.DestroyImmediate(prefab);
         }
     }

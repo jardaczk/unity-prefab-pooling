@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-08-26
+
+### Added
+- `PoolManager(Action<GameObject> onInstanceCreated)` — a creation hook that runs once per created
+  instance, immediately after instantiation and before `SetPoolData` and `OnSpawned`. It is never
+  called on reuse, which is what lets an owner do one-time setup — dependency injection above all —
+  without paying for it on every spawn. The callback is not wrapped in a try/catch: an exception
+  propagates to the caller of `Get` / `Prewarm`, because a half-built pooled object is worse than a
+  loud failure.
+- Seven EditMode tests covering the hook (invoked on create, skipped on reuse, ordering against
+  `OnSpawned` and `SetPoolData`, per-instance during `Prewarm`, exception propagation, and the
+  parameterless constructor still working).
+
 ## [1.0.0] - 2025-01-01
 
 ### Added

@@ -114,6 +114,7 @@ _pool.Release(_bulletPrefab, bullet);
 | Member | Description |
 |--------|-------------|
 | `PoolManager()` | Creates the manager and a `[PoolManager]` root GameObject. |
+| `PoolManager(onInstanceCreated)` | Same, plus a hook run once per **created** instance (never on reuse) — typically dependency injection. |
 | `Get<T>(prefab, config)` | Retrieves or creates an instance and calls `OnSpawned`. |
 | `Release<T>(prefab, instance)` | Returns an instance and calls `OnDespawned`. |
 | `Prewarm<T>(prefab, count, config)` | Pre-populates the pool in an inactive state. |

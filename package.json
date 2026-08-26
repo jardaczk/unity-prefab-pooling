@@ -1,8 +1,8 @@
 {
   "name": "eu.demondragon.prefabpooling",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Demondragon Prefab Pooling",
-  "description": "A lightweight, type-safe prefab object pool for Unity. Supports lifecycle callbacks (OnSpawned / OnDespawned), CancellationToken-based async cancellation, pre-warming, per-prefab capacity config, and a convenience Release() method on poolable objects.",
+  "description": "A lightweight, type-safe prefab object pool for Unity. Supports lifecycle callbacks (OnSpawned / OnDespawned), CancellationToken-based async cancellation, pre-warming, per-prefab capacity config, a creation hook for dependency injection, and a convenience Release() method on poolable objects.",
   "unity": "6000.0",
   "documentationUrl": "https://github.com/jardaczk/unity-prefab-pooling#readme",
   "changelogUrl": "https://github.com/jardaczk/unity-prefab-pooling/blob/main/CHANGELOG.md",

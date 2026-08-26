@@ -24,6 +24,13 @@ namespace Demondragon.PrefabPooling
     /// Dispose destroys the root GameObject and all pooled instances. After
     /// disposal every <see cref="Get{T}"/> call returns <c>null</c> with an error log.
     /// </para>
+    /// <para>
+    /// Creation hook: pass a callback to
+    /// <see cref="PoolManager(System.Action{GameObject})"/> to run one-time setup
+    /// on every instance the manager creates — dependency injection above all.
+    /// It runs once per instance, never on reuse, which is the difference between
+    /// paying for setup per object and paying for it per spawn.
+    /// </para>
     /// </remarks>
     public class PoolManager : IPoolManager, IDisposable
     {
@@ -44,11 +51,37 @@ namespace Demondragon.PrefabPooling
         }
 
         private readonly Dictionary<GameObject, PoolEntry> _pools = new();
+        private readonly Action<GameObject> _onInstanceCreated;
         private Transform _poolRoot;
         private bool _disposed;
 
-        public PoolManager()
+        /// <summary>
+        /// Creates a manager with no creation hook.
+        /// </summary>
+        public PoolManager() : this(null)
         {
+        }
+
+        /// <summary>
+        /// Creates a manager that runs <paramref name="onInstanceCreated"/> on every
+        /// instance it creates.
+        /// </summary>
+        /// <param name="onInstanceCreated">
+        /// Called once per created instance, immediately after instantiation and before
+        /// <see cref="IPoolable{T}.SetPoolData"/> and <see cref="IPoolable{T}.OnSpawned"/>,
+        /// so the instance is fully set up before anything can use it. Never called when an
+        /// instance is reused. Pass <c>null</c> for no hook.
+        /// <para>
+        /// Typically dependency injection: <c>go =&gt; Injector.Inject(go, container)</c>.
+        /// The callback is intentionally not wrapped in a try/catch — an exception propagates
+        /// to whoever called <see cref="Get{T}"/> or <see cref="Prewarm{T}"/>, because an
+        /// object that failed its setup is worse than a loud failure.
+        /// </para>
+        /// </param>
+        public PoolManager(Action<GameObject> onInstanceCreated)
+        {
+            _onInstanceCreated = onInstanceCreated;
+
             var rootGo = new GameObject("[PoolManager]");
             _poolRoot = rootGo.transform;
             if (Application.isPlaying)
@@ -147,6 +180,10 @@ namespace Demondragon.PrefabPooling
                 instance = go.AddComponent<T>();
                 Debug.LogWarning($"[PoolManager] Prefab '{prefab.name}' does not have component {typeof(T).Name}. Adding it dynamically.");
             }
+
+            // Before SetPoolData and before the first OnSpawned: whatever the owner needs to hand this
+            // instance — dependencies, most often — it gets while nothing else has touched it yet.
+            _onInstanceCreated?.Invoke(go);
 
             instance.SetPoolData(this, prefab);
             return instance;
