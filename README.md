@@ -36,7 +36,7 @@ https://github.com/jardaczk/unity-prefab-pooling.git
 To pin a specific version use a tag:
 
 ```
-https://github.com/jardaczk/unity-prefab-pooling.git#v1.0.0
+https://github.com/jardaczk/unity-prefab-pooling.git#v1.1.1
 ```
 
 ## Quick Start

@@ -20,7 +20,7 @@ namespace Demondragon.PrefabPooling.Tests
         {
             public int SpawnCount;
             public int DespawnCount;
-            public CancellationToken LastDespawnToken;
+            public CancellationToken LastDespawnToken { get; private set; }
 
             public override void OnSpawned()
             {
