@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -168,6 +169,57 @@ namespace Demondragon.PrefabPooling.Tests
             var prefab = MakePrefab<TestBehaviour>();
 
             Assert.DoesNotThrow(() => _pool.Release<TestBehaviour>(prefab, null));
+
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void Release_Twice_KeepsInstanceInPoolOnce()
+        {
+            var prefab = MakePrefab<TestBehaviour>();
+            var a = _pool.Get<TestBehaviour>(prefab);
+            _pool.Release(prefab, a);
+
+            LogAssert.Expect(LogType.Warning, new Regex("released twice"));
+            _pool.Release(prefab, a);
+
+            var b = _pool.Get<TestBehaviour>(prefab);
+            var c = _pool.Get<TestBehaviour>(prefab);
+
+            Assert.AreSame(a, b);
+            Assert.AreNotSame(b, c);
+
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void Release_AfterReuse_IsNotTakenForSecondRelease()
+        {
+            var prefab = MakePrefab<TestBehaviour>();
+            var a = _pool.Get<TestBehaviour>(prefab);
+            _pool.Release(prefab, a);
+            _pool.Get<TestBehaviour>(prefab);
+            _pool.Release(prefab, a);
+
+            Assert.IsFalse(a.gameObject.activeSelf);
+            Assert.AreSame(a, _pool.Get<TestBehaviour>(prefab));
+            LogAssert.NoUnexpectedReceived();
+
+            Object.DestroyImmediate(prefab);
+        }
+
+        [Test]
+        public void Release_ViaInstanceTwice_IsIgnored_AfterPrewarm()
+        {
+            var prefab = MakePrefab<TestBehaviour>();
+            _pool.Prewarm<TestBehaviour>(prefab, 1);
+            var a = _pool.Get<TestBehaviour>(prefab);
+            a.Release();
+
+            LogAssert.Expect(LogType.Warning, new Regex("released twice"));
+            a.Release();
+
+            Assert.AreNotSame(_pool.Get<TestBehaviour>(prefab), _pool.Get<TestBehaviour>(prefab));
 
             Object.DestroyImmediate(prefab);
         }

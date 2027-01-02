@@ -52,7 +52,8 @@ namespace Demondragon.PrefabPooling
         /// <summary>
         /// Returns an instance to its pool. Calls
         /// <see cref="IPoolable{T}.OnDespawned"/> and re-parents the object
-        /// under the pool root.
+        /// under the pool root. Releasing an instance that is already in the
+        /// pool does nothing except log a warning.
         /// </summary>
         void Release<T>(GameObject prefab, T instance) where T : MonoBehaviour, IPoolable<T>;
 

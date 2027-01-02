@@ -40,11 +40,15 @@ namespace Demondragon.PrefabPooling
             public readonly IDisposable Pool;
             public readonly object TypedPool;
 
-            public PoolEntry(Type pooledType, IDisposable pool, object typedPool)
+            /// <summary>Instances lying in the pool right now — what a second release is recognised by.</summary>
+            public readonly HashSet<MonoBehaviour> Idle;
+
+            public PoolEntry(Type pooledType, IDisposable pool, object typedPool, HashSet<MonoBehaviour> idle)
             {
                 PooledType = pooledType;
                 Pool = pool;
                 TypedPool = typedPool;
+                Idle = idle;
             }
 
             public void Dispose() => Pool.Dispose();
@@ -114,9 +118,9 @@ namespace Demondragon.PrefabPooling
             }
 
             var resolvedConfig = config.MaxSize == 0 ? PoolConfig.Default : config;
-            var newPool = CreatePool<T>(prefab, resolvedConfig);
-            _pools[prefab] = new PoolEntry(typeof(T), newPool, newPool);
-            return newPool.Get();
+            entry = CreateEntry<T>(prefab, resolvedConfig);
+            _pools[prefab] = entry;
+            return ((ObjectPool<T>)entry.TypedPool).Get();
         }
 
         public void Prewarm<T>(GameObject prefab, int count, PoolConfig config = default) where T : MonoBehaviour, IPoolable<T>
@@ -127,8 +131,7 @@ namespace Demondragon.PrefabPooling
 
             if (!_pools.TryGetValue(prefab, out var entry))
             {
-                var newPool = CreatePool<T>(prefab, resolvedConfig);
-                entry = new PoolEntry(typeof(T), newPool, newPool);
+                entry = CreateEntry<T>(prefab, resolvedConfig);
                 _pools[prefab] = entry;
             }
             else if (entry.PooledType != typeof(T))
@@ -145,18 +148,27 @@ namespace Demondragon.PrefabPooling
                 typedPool.Release(buffer[i]);
         }
 
-        private ObjectPool<T> CreatePool<T>(GameObject prefab, PoolConfig config) where T : MonoBehaviour, IPoolable<T>
+        private PoolEntry CreateEntry<T>(GameObject prefab, PoolConfig config) where T : MonoBehaviour, IPoolable<T>
         {
-            return new ObjectPool<T>(
+            var idle = new HashSet<MonoBehaviour>();
+            var pool = new ObjectPool<T>(
                 createFunc: () => CreateInstance<T>(prefab),
-                actionOnGet: instance => instance.OnSpawned(),
+                actionOnGet: instance =>
+                {
+                    // Before OnSpawned, which is allowed to release the instance straight away.
+                    idle.Remove(instance);
+                    instance.OnSpawned();
+                },
                 actionOnRelease: instance =>
                 {
+                    // Before OnDespawned, so a Release called from inside it is already the second one.
+                    idle.Add(instance);
                     instance.transform.SetParent(_poolRoot);
                     instance.OnDespawned();
                 },
                 actionOnDestroy: instance =>
                 {
+                    idle.Remove(instance);
                     if (instance != null && instance.gameObject != null)
                     {
                         if (Application.isPlaying)
@@ -165,10 +177,12 @@ namespace Demondragon.PrefabPooling
                             UnityEngine.Object.DestroyImmediate(instance.gameObject);
                     }
                 },
+                // Release checks `idle` itself: Unity's check throws and scans the whole pool.
                 collectionCheck: false,
                 defaultCapacity: config.DefaultCapacity,
                 maxSize: config.MaxSize
             );
+            return new PoolEntry(typeof(T), pool, pool, idle);
         }
 
         private T CreateInstance<T>(GameObject prefab) where T : MonoBehaviour, IPoolable<T>
@@ -202,7 +216,14 @@ namespace Demondragon.PrefabPooling
 
             if (prefab != null && _pools.TryGetValue(prefab, out var entry))
             {
-                ((ObjectPool<T>)entry.TypedPool).Release(instance);
+                var typedPool = (ObjectPool<T>)entry.TypedPool;
+                if (entry.Idle.Contains(instance))
+                {
+                    Debug.LogWarning($"[PoolManager] '{instance.name}' was released twice; the second release is ignored.", instance);
+                    return;
+                }
+
+                typedPool.Release(instance);
             }
             else
             {
